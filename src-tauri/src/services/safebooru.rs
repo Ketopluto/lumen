@@ -1,4 +1,4 @@
-//! Safebooru: animated anime wallpapers, no API key.
+//! Safebooru: anime wallpapers, still and moving, no API key.
 //!
 //! This is the only large, keyless source of moving anime art I could find that actually answers:
 //! Danbooru sits behind a Cloudflare challenge, Gelbooru wants credentials, and Reddit no longer
@@ -18,9 +18,11 @@ use serde::Deserialize;
 const SAFEBOORU_API: &str = "https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1";
 const PER_PAGE: u32 = 40;
 
-/// Below this, a post is a reaction GIF or a sticker rather than a wallpaper. It costs most of the
-/// catalogue (17k animated posts, ~2.6k of them this wide) and is worth it.
+/// Below this, an animated post is a reaction GIF or a sticker rather than a wallpaper. It costs
+/// most of the catalogue (17k animated posts, ~2.6k of them this wide) and is worth it.
 const MIN_WIDTH: u32 = 1000;
+/// Stills are plentiful, so they are held to a desktop's own resolution.
+const MIN_STILL_WIDTH: u32 = 1600;
 
 pub struct SafebooruService;
 
@@ -55,10 +57,31 @@ fn playable(url: &str, support: MediaSupport) -> bool {
 }
 
 impl SafebooruService {
+    /// Moving posts: the GIFs and the handful of videos.
     pub async fn search(params: &SearchParams, support: MediaSupport) -> Result<SearchResult, String> {
+        Self::search_board(params, Some(support)).await
+    }
+
+    /// Still posts, which is the rest of the board — millions of them, every one all-ages.
+    pub async fn search_stills(params: &SearchParams) -> Result<SearchResult, String> {
+        Self::search_board(params, None).await
+    }
+
+    /// `support` carries two things at once: `Some` asks for animation and says what this system
+    /// can play, `None` asks for stills.
+    async fn search_board(params: &SearchParams, support: Option<MediaSupport>) -> Result<SearchResult, String> {
+        let animated = support.is_some();
+        let floor = if animated { MIN_WIDTH } else { MIN_STILL_WIDTH };
         let page = params.page();
         // Booru tags are underscored: "genshin impact" -> "genshin_impact".
-        let mut tags = vec!["animated".to_string(), format!("width:>={}", MIN_WIDTH)];
+        let mut tags = vec![
+            if animated {
+                "animated".to_string()
+            } else {
+                "-animated".to_string()
+            },
+            format!("width:>={}", floor),
+        ];
         if let Some(query) = params.query() {
             tags.push(query.to_lowercase().split_whitespace().collect::<Vec<_>>().join("_"));
         }
@@ -85,13 +108,26 @@ impl SafebooruService {
             // mean all-ages. Anything else ("sensitive", "questionable") never reaches the grid.
             .filter(|p| matches!(p.rating.as_deref(), Some("general") | Some("safe")))
             .filter(|p| !crate::services::booru::suggestive(p.tags.as_deref().unwrap_or_default()))
-            .filter(|p| p.width.unwrap_or(0) >= MIN_WIDTH)
+            .filter(|p| p.width.unwrap_or(0) >= floor)
+            // A still wallpaper is wider than it is tall; most anime art is not. Moving posts
+            // are rare enough to take as they come.
+            .filter(|p| animated || matches!((p.width, p.height), (Some(w), Some(h)) if w >= h))
             .filter_map(|p| {
                 let url = p.file_url?;
-                let media_type = media_type(&url)?;
-                if !playable(&url, support) {
-                    return None;
-                }
+                let media_type = match support {
+                    Some(support) => {
+                        let kind = media_type(&url)?;
+                        if !playable(&url, support) {
+                            return None;
+                        }
+                        kind
+                    }
+                    // `-animated` is a tag, and tags lie: check the file itself.
+                    None => match media_type(&url) {
+                        Some(_) => return None,
+                        None => MediaType::Image,
+                    },
+                };
                 Some(WallpaperInfo {
                     id: format!("safebooru_{}", p.id),
                     source: "safebooru".into(),
@@ -211,6 +247,23 @@ mod live_api {
                 .unwrap();
         assert!(result.wallpapers.is_empty());
         assert!(!result.has_more);
+    }
+
+    #[test]
+    #[ignore]
+    fn safebooru_stills_are_wide_and_all_ages() {
+        let result = tauri::async_runtime::block_on(SafebooruService::search_stills(&params(None))).unwrap();
+        println!("safebooru stills: {} wallpapers", result.wallpapers.len());
+        assert!(!result.wallpapers.is_empty());
+        for w in &result.wallpapers {
+            assert!(w.width.unwrap_or(0) >= MIN_STILL_WIDTH, "{} is too small", w.url);
+            assert!(w.width >= w.height, "{} is taller than it is wide", w.url);
+            assert!(matches!(w.media_type, MediaType::Image), "{} is not a still", w.url);
+            assert!(w.thumbnail_url.is_some(), "{} has no thumbnail", w.url);
+        }
+        for w in result.wallpapers.iter().take(5) {
+            println!("  {:?}", w.tags.as_ref().map(|t| t.join(", ")).unwrap_or_default());
+        }
     }
 
     #[test]

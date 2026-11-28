@@ -3,7 +3,6 @@ pub mod autostart;
 pub mod bing;
 pub mod booru;
 pub mod commons;
-pub mod danbooru;
 pub mod database;
 pub mod desktop;
 pub mod local;

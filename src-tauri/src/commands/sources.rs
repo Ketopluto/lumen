@@ -1,9 +1,8 @@
 use crate::models::*;
 use crate::services::bing::BingService;
 use crate::services::commons::CommonsService;
-use crate::services::danbooru::DanbooruService;
 use crate::services::database::Database;
-use crate::services::moebooru::{MoebooruService, KONACHAN, YANDERE};
+use crate::services::moebooru::{MoebooruService, KONACHAN};
 use crate::services::nasa::NasaService;
 use crate::services::openverse::OpenverseService;
 use crate::services::pexels::PexelsService;
@@ -29,14 +28,13 @@ pub async fn search(params: SearchParams, db: State<'_, Arc<Database>>) -> Resul
             WallhavenService::search(&anime, AppSettings::key(&settings.wallhaven_api_key)).await
         }
         "konachan" => MoebooruService::search(&KONACHAN, &params).await,
-        "yandere" => MoebooruService::search(&YANDERE, &params).await,
-        "danbooru" => DanbooruService::search(&params).await,
+        // The all-ages board, still images: everything on it is rated for everyone, which is why
+        // it is here and Danbooru and yande.re are not.
+        "safebooru" => SafebooruService::search_stills(&params).await,
         // Moving anime art. Nearly all of it is GIF, which needs no codec, so unlike the video
         // sources these work on every platform.
         "anime_live" => SafebooruService::search(&params, crate::services::media::get(&db)).await,
         "konachan_live" => MoebooruService::search_animated(&KONACHAN, &params).await,
-        "yandere_live" => MoebooruService::search_animated(&YANDERE, &params).await,
-        "danbooru_live" => DanbooruService::search_animated(&params).await,
         "commons" => CommonsService::search_images(&params).await,
         "openverse" => OpenverseService::search(&params).await,
         "live" => {
