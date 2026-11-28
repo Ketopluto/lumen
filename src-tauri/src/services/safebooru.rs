@@ -84,6 +84,7 @@ impl SafebooruService {
             // Safebooru renamed "safe" to "general" when it adopted Danbooru's rating names; both
             // mean all-ages. Anything else ("sensitive", "questionable") never reaches the grid.
             .filter(|p| matches!(p.rating.as_deref(), Some("general") | Some("safe")))
+            .filter(|p| !crate::services::booru::suggestive(p.tags.as_deref().unwrap_or_default()))
             .filter(|p| p.width.unwrap_or(0) >= MIN_WIDTH)
             .filter_map(|p| {
                 let url = p.file_url?;
@@ -161,7 +162,7 @@ mod tests {
 #[cfg(test)]
 mod live_api {
     use super::*;
-    use crate::services::konachan::KonachanService;
+    use crate::services::moebooru::{MoebooruService, KONACHAN};
 
     fn params(query: Option<&str>) -> SearchParams {
         SearchParams {
@@ -215,7 +216,8 @@ mod live_api {
     #[test]
     #[ignore]
     fn konachan_animated_returns_moving_wallpapers() {
-        let result = tauri::async_runtime::block_on(KonachanService::search_animated(&params(None))).unwrap();
+        let result =
+            tauri::async_runtime::block_on(MoebooruService::search_animated(&KONACHAN, &params(None))).unwrap();
         println!("konachan animated: {} wallpapers", result.wallpapers.len());
         assert!(!result.wallpapers.is_empty());
         for w in &result.wallpapers {

@@ -1,9 +1,11 @@
 use crate::models::*;
 use crate::services::bing::BingService;
 use crate::services::commons::CommonsService;
+use crate::services::danbooru::DanbooruService;
 use crate::services::database::Database;
-use crate::services::konachan::KonachanService;
+use crate::services::moebooru::{MoebooruService, KONACHAN, YANDERE};
 use crate::services::nasa::NasaService;
+use crate::services::openverse::OpenverseService;
 use crate::services::pexels::PexelsService;
 use crate::services::safebooru::SafebooruService;
 use crate::services::unsplash::UnsplashService;
@@ -26,12 +28,17 @@ pub async fn search(params: SearchParams, db: State<'_, Arc<Database>>) -> Resul
             };
             WallhavenService::search(&anime, AppSettings::key(&settings.wallhaven_api_key)).await
         }
-        "konachan" => KonachanService::search(&params).await,
+        "konachan" => MoebooruService::search(&KONACHAN, &params).await,
+        "yandere" => MoebooruService::search(&YANDERE, &params).await,
+        "danbooru" => DanbooruService::search(&params).await,
         // Moving anime art. Nearly all of it is GIF, which needs no codec, so unlike the video
-        // sources these two work on every platform.
+        // sources these work on every platform.
         "anime_live" => SafebooruService::search(&params, crate::services::media::get(&db)).await,
-        "konachan_live" => KonachanService::search_animated(&params).await,
+        "konachan_live" => MoebooruService::search_animated(&KONACHAN, &params).await,
+        "yandere_live" => MoebooruService::search_animated(&YANDERE, &params).await,
+        "danbooru_live" => DanbooruService::search_animated(&params).await,
         "commons" => CommonsService::search_images(&params).await,
+        "openverse" => OpenverseService::search(&params).await,
         "live" => {
             // Wikimedia serves WebM only, so on a system without it the whole source is dead.
             if !crate::services::media::get(&db).webm {
