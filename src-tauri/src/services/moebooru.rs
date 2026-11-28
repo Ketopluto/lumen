@@ -12,7 +12,10 @@ const MIN_WIDTH: u32 = 1280;
 /// A board running Moebooru, which several anime wallpaper sites do with the same JSON shape:
 /// `/post.json?tags=&limit=&page=`, posts rated s/q/e, one file plus a sample and a preview.
 ///
-/// Adding another one of these is a line in [`BOARDS`], not another service.
+/// Adding another one of these is a constant, not another service — but read what its `safe`
+/// rating actually means first. yande.re was added here and taken out again the same day: its
+/// safe tier is full of lingerie and swimsuit art, which is not what someone browsing for a
+/// desktop at work has asked for.
 pub struct Board {
     /// Also the `source` every wallpaper from here is stamped with, so history keeps working.
     pub id: &'static str,
@@ -23,11 +26,6 @@ pub const KONACHAN: Board = Board {
     id: "konachan",
     // The safe-only mirror of konachan.com.
     api: "https://konachan.net/post.json",
-};
-
-pub const YANDERE: Board = Board {
-    id: "yandere",
-    api: "https://yande.re/post.json",
 };
 
 pub struct MoebooruService;
@@ -170,29 +168,16 @@ mod live_api {
 
     #[test]
     #[ignore]
-    fn yandere_returns_wide_safe_wallpapers() {
+    fn konachan_returns_wide_safe_wallpapers() {
         let result =
-            tauri::async_runtime::block_on(MoebooruService::search(&YANDERE, &params("yandere", None))).unwrap();
-        println!("yande.re: {} wallpapers", result.wallpapers.len());
+            tauri::async_runtime::block_on(MoebooruService::search(&KONACHAN, &params("konachan", None))).unwrap();
+        println!("konachan: {} wallpapers", result.wallpapers.len());
         assert!(!result.wallpapers.is_empty());
         for w in &result.wallpapers {
             assert!(w.width.unwrap_or(0) >= MIN_WIDTH, "{} is too small", w.url);
             assert!(w.width >= w.height, "{} is taller than it is wide", w.url);
-            assert_eq!(w.source, "yandere");
+            assert_eq!(w.source, "konachan");
         }
         println!("  e.g. {}", result.wallpapers[0].url);
-    }
-
-    #[test]
-    #[ignore]
-    fn yandere_animated_moves() {
-        let result = tauri::async_runtime::block_on(MoebooruService::search_animated(
-            &YANDERE,
-            &params("yandere_live", None),
-        ))
-        .unwrap();
-        for w in &result.wallpapers {
-            assert!(!matches!(w.media_type, MediaType::Image), "{} does not move", w.url);
-        }
     }
 }

@@ -242,8 +242,6 @@ export function applyTheme(theme: Theme) {
 export const SOURCE_LABELS: Record<string, string> = {
   wallhaven: 'Wallhaven',
   konachan: 'Konachan',
-  yandere: 'yande.re',
-  danbooru: 'Danbooru',
   safebooru: 'Safebooru',
   openverse: 'Openverse',
   commons: 'Wikimedia Commons',
