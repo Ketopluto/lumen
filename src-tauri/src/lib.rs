@@ -97,13 +97,17 @@ fn quit(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    utils::migrate_legacy_data();
+    // Logging first, so that everything after it — including the data migration, which moves
+    // the whole profile around — is on the record. A run started at logon is a run nobody is
+    // watching, and twice now the only evidence of what it did has been a window-tree dump.
     services::logging::init();
     log::info!(
-        "Lumen {} starting (args: {})",
+        "Lumen {} starting (args: {}, data: {})",
         env!("CARGO_PKG_VERSION"),
-        std::env::args().skip(1).collect::<Vec<_>>().join(" ")
+        std::env::args().skip(1).collect::<Vec<_>>().join(" "),
+        utils::app_data_dir().display()
     );
+    utils::migrate_legacy_data();
     let db =
         Arc::new(Database::new(&utils::app_data_dir().join("lumen.db")).expect("Failed to open the Lumen database"));
     let scheduler = Arc::new(SlideshowScheduler::new(db.clone()));

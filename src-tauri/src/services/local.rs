@@ -57,7 +57,13 @@ pub fn scan_folder(root: &Path, recursive: bool) -> Vec<LocalImage> {
 fn thumb_semaphore() -> &'static Semaphore {
     // Decoding big photos is memory-hungry: only a few at a time.
     static SEM: OnceLock<Semaphore> = OnceLock::new();
-    SEM.get_or_init(|| Semaphore::new(3))
+    // One per core, which is what decoding a 4K JPEG is bound by. Three was a number from when
+    // this ran on the same thread pool as everything else; a folder of 4K photos now fills the
+    // grid about as fast as the disk can feed it.
+    SEM.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map(usize::from).unwrap_or(4);
+        Semaphore::new(cores.clamp(3, 8))
+    })
 }
 
 fn thumb_path(src: &Path) -> PathBuf {

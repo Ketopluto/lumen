@@ -44,6 +44,10 @@ const ALL_CATEGORIES: Category[] = [
         suggestions: ['lookism', 'solo leveling', 'jujutsu kaisen', 'demon slayer', 'one piece', 'chainsaw man', 'naruto', 'attack on titan', 'dragon ball'] },
       { id: 'konachan', label: 'Konachan', placeholder: 'Search a tag, like scenic or sky',
         suggestions: ['scenic', 'sky', 'night', 'city', 'original', 'genshin impact', 'touhou'] },
+      { id: 'yandere', label: 'yande.re', placeholder: 'Search a tag, like landscape or sunset',
+        suggestions: ['landscape', 'scenic', 'sunset', 'sky', 'city', 'original', 'fate series', 'vocaloid'] },
+      { id: 'danbooru', label: 'Danbooru', placeholder: 'Search one tag — scenery, forest, a series',
+        suggestions: ['scenery', 'forest', 'cityscape', 'sky', 'mountain', 'ocean', 'pixel art', 'no humans'] },
     ],
   },
   {
@@ -55,6 +59,10 @@ const ALL_CATEGORIES: Category[] = [
         suggestions: ['scenery', 'pixel art', 'night', 'rain', 'city', 'sky', 'genshin impact', 'touhou', 'vocaloid'] },
       { id: 'konachan_live', label: 'Anime HD', placeholder: 'Search a tag, like night or city',
         suggestions: ['night', 'city', 'sky', 'original', 'scenic', 'pixel art'] },
+      { id: 'yandere_live', label: 'yande.re', placeholder: 'Search a tag, like rain or neon',
+        suggestions: ['rain', 'night', 'city', 'sky', 'scenic', 'original'] },
+      { id: 'danbooru_live', label: 'Danbooru', placeholder: 'Search one tag, like scenery',
+        suggestions: ['scenery', 'pixel art', 'night', 'rain', 'city', 'no humans'] },
       { id: 'live', label: 'Wikimedia', placeholder: 'Search time-lapse videos',
         suggestions: ['aurora', 'clouds', 'sunset', 'stars', 'city', 'storm', 'ocean', 'mountains'] },
       { id: 'pexels_video', label: 'Pexels', placeholder: 'Search Pexels videos',
@@ -72,6 +80,8 @@ const ALL_CATEGORIES: Category[] = [
         suggestions: ['nature', 'dark', 'abstract', 'architecture', 'mountains'] },
       { id: 'pexels', label: 'Pexels', placeholder: 'Search Pexels',
         suggestions: ['nature', 'abstract', 'city', 'ocean', 'forest'] },
+      { id: 'openverse', label: 'Openverse', placeholder: 'Search openly licensed photography',
+        suggestions: ['mountain', 'aurora', 'desert', 'coast', 'fog', 'autumn', 'night sky', 'bridge'] },
     ],
   },
   {
@@ -142,6 +152,28 @@ const EMPTY: BrowseState = { items: [], page: 0, hasMore: true, seed: null, erro
 
 // Survives navigating to other pages and back, so browsing doesn't restart.
 let cache: { category: string; providers: Record<string, string>; filters: Filters; state: BrowseState } | null = null;
+
+/**
+ * Everything already fetched in this session, by the exact search that produced it.
+ *
+ * Switching tabs used to throw the results away and ask the source again — a second of waiting
+ * to see something you were looking at a moment ago. Going back is now free, including the
+ * pages you had scrolled to. Capped, because these hold image URLs for hundreds of wallpapers.
+ */
+const RESULTS = new Map<string, BrowseState>();
+const RESULTS_MAX = 16;
+
+const keyOf = (filters: Filters) =>
+  [filters.source, filters.query, filters.sorting, filters.topRange, filters.categories, filters.resolution].join('|');
+
+const remember = (filters: Filters, state: BrowseState) => {
+  const key = keyOf(filters);
+  RESULTS.delete(key);
+  RESULTS.set(key, state);
+  while (RESULTS.size > RESULTS_MAX) {
+    RESULTS.delete(RESULTS.keys().next().value as string);
+  }
+};
 
 const Select: React.FC<{
   label: string;
@@ -224,7 +256,8 @@ export const BrowsePage: React.FC = () => {
     [filters],
   );
 
-  // Restart the listing whenever the filters change (but reuse the cache on first mount).
+  // Restart the listing whenever the filters change — unless this exact search is already in
+  // hand, in which case it appears at once, scrolled as far as it had been.
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current && cache && cache.state.items.length > 0) {
@@ -232,11 +265,20 @@ export const BrowsePage: React.FC = () => {
       return;
     }
     firstRun.current = false;
+    const hit = RESULTS.get(keyOf(filters));
+    if (hit && hit.items.length > 0) {
+      requestId.current++; // whatever was in flight is for the previous search
+      loadingRef.current = false;
+      setLoading(false);
+      setState(hit);
+      return;
+    }
     fetchPage(true);
-  }, [fetchPage]);
+  }, [fetchPage, filters]);
 
   useEffect(() => {
     cache = { category, providers: providerByCategory, filters, state };
+    if (state.items.length > 0) remember(filters, state);
   }, [category, providerByCategory, filters, state]);
 
   const loadMore = useCallback(() => {

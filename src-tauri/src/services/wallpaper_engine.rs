@@ -617,6 +617,7 @@ pub fn spawn_pause_monitor(app: AppHandle) {
     std::thread::spawn(move || {
         let mut missing_ticks = 0u32;
         let mut idle_ticks = 0u32;
+        let mut waiting_for_display = false;
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
             let state = app.state::<LiveState>();
@@ -637,6 +638,28 @@ pub fn spawn_pause_monitor(app: AppHandle) {
             idle_ticks = 0;
 
             let planned = plan_live(&app, &assignment);
+            if planned.is_empty() {
+                // The monitor this wallpaper is pinned to is not here: unplugged, asleep, or not
+                // enumerated yet at logon. The choice is kept and the next tick looks again —
+                // this used to fall through to the refit loop and do nothing at all, so plugging
+                // the screen back in never brought the wallpaper back until Lumen was restarted.
+                if !waiting_for_display {
+                    log::info!("waiting for the monitor this wallpaper is pinned to");
+                    waiting_for_display = true;
+                }
+                missing_ticks = 0;
+                sweep_orphan_surfaces(&app);
+                continue;
+            }
+            if waiting_for_display {
+                log::info!("the monitor is back; restoring the wallpaper on it");
+                waiting_for_display = false;
+                // Straight away, rather than after the two ticks the missing-window path waits.
+                if let Err(e) = apply_live(&app) {
+                    log::warn!("could not restore it yet: {}", e);
+                }
+                continue;
+            }
             let missing = planned
                 .iter()
                 .any(|(spec, _)| app.get_webview_window(&spec.label).is_none());

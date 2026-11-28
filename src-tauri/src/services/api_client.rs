@@ -87,13 +87,38 @@ async fn get(url: &str, headers: &[(&str, &str)]) -> Result<reqwest::Response, S
     let resp = req.send().await.map_err(|e| explain(&e))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(match status.as_u16() {
+        // Most APIs say what was wrong in the body — "page_size may not exceed 20 for anonymous
+        // requests" is worth a great deal more than "the source rejected the request".
+        let detail = resp.text().await.ok().and_then(|body| reason(&body));
+        let summary = match status.as_u16() {
             401 | 403 => "The source rejected the request (check your API key in Settings)".to_string(),
             429 => "Rate limited by the source — wait a minute and try again".to_string(),
             _ => format!("HTTP {}", status),
+        };
+        return Err(match detail {
+            Some(detail) => format!("{} — {}", summary, detail),
+            None => summary,
         });
     }
     Ok(resp)
+}
+
+/// The human-readable part of an error body, whatever the API calls it. Trimmed hard: this ends
+/// up in a toast, not a log.
+fn reason(body: &str) -> Option<String> {
+    let text = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|json| {
+            ["detail", "message", "error", "reason"]
+                .iter()
+                .find_map(|key| json.get(*key)?.as_str().map(str::to_string))
+        })
+        .unwrap_or_else(|| body.trim().to_string());
+    let text = text.trim();
+    if text.is_empty() || text.starts_with('<') {
+        return None;
+    }
+    Some(text.chars().take(160).collect())
 }
 
 impl ApiClient {
