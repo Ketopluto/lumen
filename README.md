@@ -6,15 +6,16 @@ behind your desktop icons.
 
 ## Install
 
-Download from the [latest release](https://github.com/Ketopluto/lumen/releases/latest).
+Download from the [latest release](https://github.com/Ketopluto/lumen/releases/latest). The
+filenames below carry the version, so `4.3.1` in them is whatever the latest release is.
 
-**Windows 10/11 (64-bit)** — run `Lumen_4.0.1_x64-setup.exe`. It installs for your user only, no
+**Windows 10/11 (64-bit)** — run `Lumen_4.3.1_x64-setup.exe`. It installs for your user only, no
 admin needed, and adds Start menu and desktop shortcuts. Prefer no installer? Take
-`Lumen_4.0.1_x64_portable.exe` and run it directly. If Windows says "Windows protected your PC",
+`Lumen_4.3.1_x64_portable.exe` and run it directly. If Windows says "Windows protected your PC",
 click **More info** → **Run anyway**: Lumen isn't code-signed, so SmartScreen doesn't recognise
 it. WebView2 is already part of Windows 11; on older builds the installer adds it.
 
-**macOS 11 or newer** — take `Lumen_4.0.1_aarch64.dmg` on Apple Silicon or `Lumen_4.0.1_x64.dmg`
+**macOS 11 or newer** — take `Lumen_4.3.1_aarch64.dmg` on Apple Silicon or `Lumen_4.3.1_x64.dmg`
 on Intel, and drag Lumen to Applications. The build isn't notarised, so macOS will call it
 damaged. Clear the quarantine flag once, in Terminal:
 
@@ -27,6 +28,10 @@ anywhere else (`chmod +x` it first). Live wallpapers need GStreamer codecs; the 
 its own, and for the packages install `gstreamer1.0-plugins-good` and `gstreamer1.0-libav`
 (`gstreamer1-plugins-good`, `gstreamer1-libav` on Fedora). On Wayland, live wallpapers also need
 `gtk-layer-shell` — Lumen tells you if it's missing.
+
+**Updates.** Lumen checks GitHub a few seconds after it starts. On Windows it downloads the new
+installer, installs it, restarts itself, and confirms on the next launch that the version really
+changed. On macOS and Linux it tells you a release is out and leaves the download to you.
 
 ## What works where
 
@@ -53,11 +58,17 @@ than offering a switch that does nothing.
 ## Features
 
 - **Huge free library, no keys needed**: Wallhaven (600k+ wallpapers, sorted by top, trending,
-  newest, random, or most favorited), 110k+ anime wallpapers plus Konachan, Wikimedia Commons
-  featured photos, NASA space imagery, and Bing's daily photos
+  newest, random, or most favorited), 110k+ anime wallpapers from its anime category, Safebooru
+  (2.3 million stills at 1600px or wider), Konachan, Openverse (openly licensed photography from
+  Flickr, Wikimedia and museums), Wikimedia Commons featured photos, NASA space imagery, and
+  Bing's daily photos
+- **Safe for a shared screen**: every anime source is asked for its site's all-ages rating, and
+  the tags are read as well — swimsuit, lingerie and the rest are dropped before the grid sees
+  them. Sources whose safest tier isn't safe aren't offered at all, however large they are.
 - **A wallpaper per monitor**: give each screen its own still image or live wallpaper, or one
-  everywhere. The same wallpaper on every monitor still costs a single video decoding — only a
-  genuine mix pays for one per screen.
+  everywhere. The sidebar draws your monitors to scale, each showing what is actually on it, so
+  picking the right screen needs no guessing. The same wallpaper on every monitor still costs a
+  single video decoding — only a genuine mix pays for one per screen.
 - **Live wallpapers**: videos and GIFs play behind your desktop icons, including about 2,600
   animated anime wallpapers from Safebooru and Konachan and thousands of free Wikimedia time-lapses
 - **Stays on**: starts with your session, lives in the tray (menu bar on macOS), and brings the
@@ -71,11 +82,12 @@ than offering a switch that does nothing.
   Pexels videos
 - Sources you can't play are hidden: Lumen asks the webview which codecs it has instead of
   handing you a black desktop
+- **Updates itself** on Windows, and says so in the log only when the version really changed
 - Closing the window unloads the interface; only the tray icon and the wallpaper keep running
 
 ## Develop
 
-Prerequisites: Node 20+ and stable Rust, plus the [Tauri 2 system
+Prerequisites: Node 22+ and stable Rust, plus the [Tauri 2 system
 dependencies](https://tauri.app/start/prerequisites/) for your OS — WebView2 on Windows (already
 there on 10/11), Xcode command line tools on macOS, and on Debian/Ubuntu:
 
@@ -123,9 +135,19 @@ window class on Windows, the window level and mouse transparency on macOS, the G
 X11, whether it became a layer surface on Wayland. Exit `0` placed, `1` misplaced, `2` nothing to
 test here.
 
-CI compiles every platform backend on Windows, macOS and Linux with `clippy -D warnings` and runs
-that selftest on each of them (under `xvfb` on Linux) on every push — that's what keeps the two
-backends I can't run by hand from rotting.
+CI compiles the platform backends with `clippy -D warnings` and runs that selftest (under `xvfb`
+on Linux) on every push — that's what keeps the two backends I can't run by hand from rotting.
+Windows and Linux run on every push; macOS runs on every release tag and on demand from the
+Actions tab, because its runners are scarce enough that the job sometimes never gets a machine,
+and a job that is never scheduled fails the run however good the commit.
+
+## Contributors
+
+- **[Ketopluto](https://github.com/Ketopluto)** — author and maintainer. Earlier commits appear
+  under two other git names from the same account.
+
+Issues and pull requests are welcome. If you are reporting something platform-specific, the
+output of `lumen --selftest` and `lumen --netcheck` says more than a screenshot can.
 
 ## License
 
