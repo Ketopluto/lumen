@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Feature idea or a question
+    url: https://github.com/Ketopluto/lumen/issues/new
+    about: A blank issue is fine. Say what you want to do and what stops you doing it now.

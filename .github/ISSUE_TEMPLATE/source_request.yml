@@ -1,0 +1,69 @@
+name: Suggest a wallpaper source
+description: A site Lumen should be able to browse
+labels: [source]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Four things decide whether a source can be added, and three of them have already cost a
+        release. If you can answer them, the work is mostly mechanical from there — see
+        [CONTRIBUTING.md](https://github.com/Ketopluto/lumen/blob/main/CONTRIBUTING.md).
+
+  - type: input
+    id: site
+    attributes:
+      label: The site
+      placeholder: "https://example.com"
+    validations:
+      required: true
+
+  - type: input
+    id: api
+    attributes:
+      label: Its API
+      description: A search endpoint that returns JSON, ideally one you have opened yourself.
+      placeholder: "https://example.com/api/posts.json?tags=scenery&limit=20"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: key
+    attributes:
+      label: Does it need an API key?
+      options:
+        - "No — it answers anonymous requests"
+        - "Yes — free key"
+        - "Yes — paid or approval needed"
+        - "I don't know"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: images
+    attributes:
+      label: Do its images load without a browser?
+      description: >
+        Open one image URL from the API response directly. If it returns 403, a Cloudflare
+        challenge or a login page, the source cannot be used — Danbooru failed exactly here.
+      options:
+        - "Yes — the image URL loads on its own"
+        - "No — it challenges or blocks"
+        - "I don't know"
+    validations:
+      required: true
+
+  - type: textarea
+    id: safety
+    attributes:
+      label: What does its safest rating actually contain?
+      description: >
+        Lumen is meant to be safe to browse on a work screen. Say what the site's safest tier
+        allows — "rating:general, no suggestive art at all" is different from "rating:safe, but
+        swimsuit and lingerie art is in there", which is why yande.re was removed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it add that Lumen doesn't have?

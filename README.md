@@ -141,13 +141,23 @@ Windows and Linux run on every push; macOS runs on every release tag and on dema
 Actions tab, because its runners are scarce enough that the job sometimes never gets a machine,
 and a job that is never scheduled fails the run however good the commit.
 
+## Contributing
+
+Pull requests are welcome, including a first one. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+setup, the four commands CI will run against your branch, the two rules the desktop code lives
+by, and a walkthrough of the most common change — adding a wallpaper source, which is four small
+edits and four questions the source has to answer first.
+
+Bugs and ideas go in [issues](https://github.com/Ketopluto/lumen/issues). For anything
+platform-specific, the output of `lumen --selftest` and `lumen --netcheck` says more than a
+screenshot can; the bug form asks for them where they help.
+
 ## Contributors
 
 - **[Ketopluto](https://github.com/Ketopluto)** — author and maintainer. Earlier commits appear
   under two other git names from the same account.
 
-Issues and pull requests are welcome. If you are reporting something platform-specific, the
-output of `lumen --selftest` and `lumen --netcheck` says more than a screenshot can.
+Send a pull request and your name belongs on this list.
 
 ## License
 

@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in Lumen doesn't work, or works in a way it shouldn't
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+      placeholder: |
+        I set a live wallpaper on my second monitor, unplugged it, plugged it back in,
+        and the wallpaper never came back.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Lumen version
+      description: Settings → About, or the version in the installer's filename.
+      placeholder: "4.3.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux — X11
+        - Linux — Wayland
+    validations:
+      required: true
+
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop environment and monitors
+      description: On Linux, which desktop. Everywhere, how many screens and at what scaling.
+      placeholder: "KDE Plasma 6 on Wayland — two screens, 1920x1080 at 100% and 2560x1440 at 125%"
+
+  - type: textarea
+    id: selftest
+    attributes:
+      label: Output of `lumen --selftest`
+      description: >
+        Only for anything to do with the wallpaper itself — where it lands, whether it plays,
+        whether it survives a display change. It places a real surface and reports what the
+        platform says about it. Skip this for UI and browsing bugs.
+      render: text
+
+  - type: textarea
+    id: netcheck
+    attributes:
+      label: Output of `lumen --netcheck`
+      description: >
+        Only for anything to do with a source not loading. It says which sources answer and what
+        TLS thinks of them, which is usually the whole answer on a managed or corporate network.
+      render: text
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >
+        The last few lines of `lumen.log`, next to the database — `%APPDATA%\Lumen` on Windows,
+        `~/.local/share/Lumen` on Linux, `~/Library/Application Support/Lumen` on macOS. Paths to
+        your own files appear in it; remove anything you would rather not post.
+      render: text
