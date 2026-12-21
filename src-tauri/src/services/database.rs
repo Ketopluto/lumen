@@ -44,7 +44,12 @@ impl Database {
             std::fs::create_dir_all(parent).map_err(err)?;
         }
         let conn = Connection::open(db_path).map_err(err)?;
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")
+        // Not WAL. A write-ahead log leaves the committed rows in lumen.db-wal until something
+        // checkpoints it, and on this machine a 1.8 MB -wal sat there for three weeks while every
+        // wallpaper the user chose went into it and never came out. TRUNCATE puts each commit in
+        // the database file itself, and opening with a -wal present checkpoints the old one first,
+        // so nothing already written is lost. A desktop app has one writer: WAL bought nothing.
+        conn.execute_batch("PRAGMA journal_mode=TRUNCATE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
             .map_err(err)?;
         conn.execute_batch(include_str!("../../migrations/001_initial.sql"))
             .map_err(|e| format!("Migration failed: {}", e))?;

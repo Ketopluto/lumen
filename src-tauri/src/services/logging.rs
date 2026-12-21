@@ -7,10 +7,18 @@ const MAX_BYTES: u64 = 512 * 1024;
 
 /// One line per event in `lumen.log`, next to the database. Lumen usually runs with no window,
 /// so this is the only way to see what happened at logon.
+/// Holds no file open.
+///
+/// It used to keep one handle for the life of the process, and on one machine a run wrote nothing
+/// for three weeks: `init` reported success, the first line appeared to land, and the file on
+/// disk never moved again. Opening and closing around each line costs a syscall nobody will
+/// measure — this writes a few lines a minute — and removes the whole class of failure where a
+/// handle goes stale and takes the evidence with it.
 struct FileLogger {
-    file: Mutex<std::fs::File>,
-    /// Where to complain if writing to that file ever fails — a logger cannot log its own
-    /// failures, and a log that silently writes nothing has cost two evenings already.
+    path: std::path::PathBuf,
+    /// Serializes writers inside this process; append mode handles the rest.
+    lock: Mutex<()>,
+    /// Where to complain if writing ever fails — a logger cannot log its own failures.
     dir: std::path::PathBuf,
 }
 
@@ -55,8 +63,11 @@ pub fn init() {
         breadcrumb(&dir, &note);
         return;
     };
+    // Opened only to prove the path is writable; every line opens it again.
+    drop(file);
     let logger: &'static FileLogger = Box::leak(Box::new(FileLogger {
-        file: Mutex::new(file),
+        path: path.clone(),
+        lock: Mutex::new(()),
         dir: dir.clone(),
     }));
     match log::set_logger(logger) {
@@ -107,29 +118,27 @@ impl log::Log for FileLogger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
-        let written = writeln!(
-            file,
-            "{} {:<5} {}",
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let line = format!(
+            "{} {:<5} {}\n",
             chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
             record.level(),
             record.args()
         );
+        let written = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+            .and_then(|mut file| file.write_all(line.as_bytes()));
         if let Err(e) = written {
             let _ = std::fs::write(
                 self.dir.join("log-error.txt"),
-                format!(
-                    "writing to lumen.log failed: {}
-",
-                    e
-                ),
+                format!("writing to {} failed: {}\n", self.path.display(), e),
             );
         }
     }
 
     fn flush(&self) {
-        if let Ok(mut file) = self.file.lock() {
-            let _ = file.flush();
-        }
+        // Each line is closed behind it; nothing is held back.
     }
 }

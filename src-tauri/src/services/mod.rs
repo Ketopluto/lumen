@@ -16,6 +16,7 @@ pub mod pexels;
 pub mod safebooru;
 pub mod scheduler;
 pub mod selftest;
+pub mod state_report;
 pub mod unsplash;
 pub mod updater;
 pub mod wallhaven;

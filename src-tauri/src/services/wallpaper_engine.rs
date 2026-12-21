@@ -73,6 +73,13 @@ impl Assignment {
 #[derive(Default)]
 pub struct LiveState {
     assignment: Mutex<Assignment>,
+    /// Surface label to the file that surface was built with.
+    ///
+    /// A surface is told its file once, before its first paint, and after that the only way to
+    /// change it is an event — which is fine when it arrives and invisible when it does not. This
+    /// is the record of what each one is really showing, so a surface whose file has changed can
+    /// be rebuilt rather than asked nicely.
+    playing: Mutex<BTreeMap<String, String>>,
     /// Paused because a fullscreen app is running or the laptop is on battery.
     auto_paused: AtomicBool,
     /// Paused by the user from the app or the tray.
@@ -99,6 +106,14 @@ impl LiveState {
 
     fn set_assignment(&self, value: Assignment) {
         *self.assignment.lock().unwrap_or_else(|p| p.into_inner()) = value;
+    }
+
+    fn playing(&self) -> BTreeMap<String, String> {
+        self.playing.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    fn set_playing(&self, value: BTreeMap<String, String>) {
+        *self.playing.lock().unwrap_or_else(|p| p.into_inner()) = value;
     }
 
     pub fn status(&self, db: &Database) -> LiveStatus {
@@ -287,6 +302,7 @@ fn destroy_surfaces(app: &AppHandle) {
     for window in live_windows(app) {
         let _ = window.destroy();
     }
+    app.state::<LiveState>().set_playing(BTreeMap::new());
     sweep_orphan_surfaces(app);
 }
 
@@ -321,21 +337,18 @@ fn sweep_orphan_surfaces(app: &AppHandle) {
 #[cfg(not(target_os = "windows"))]
 fn sweep_orphan_surfaces(_app: &AppHandle) {}
 
-/// Destroys the surfaces and waits for their labels to be free again.
-///
-/// `destroy` is asynchronous: the window is gone but Tauri still holds the label for a moment, and
-/// building a surface with a label that is still registered fails outright. Rebuilding immediately
-/// is exactly what happens when a new wallpaper replaces a playing one, which is why that used to
-/// need stopping the old one first.
-fn destroy_surfaces_and_wait(app: &AppHandle) {
-    destroy_surfaces(app);
+/// Waits for one label to be free again after `destroy`, which is asynchronous.
+fn wait_for_label(app: &AppHandle, label: &str) {
     for _ in 0..100 {
-        if live_windows(app).is_empty() {
+        if app.get_webview_window(label).is_none() {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    log::warn!("live wallpaper windows did not close in time; the next surface may fail to build");
+    log::warn!(
+        "the live surface {} did not close in time; rebuilding it may fail",
+        label
+    );
 }
 
 /// Plays `path` on one monitor, or on every monitor when `monitor` is `None`.
@@ -413,15 +426,37 @@ fn monitor_indices(app: &AppHandle) -> Vec<usize> {
         .collect()
 }
 
+/// Writes the current choice down, and checks that it is really there.
+///
+/// Every one of these used to be `let _ =`. A wallpaper chosen on a machine where the write was
+/// failing was applied, looked right, and was forgotten on the next launch, with nothing said
+/// anywhere — which is exactly what happened: three weeks of choices went nowhere and the only
+/// clue was a layout in the database older than the files beside it.
 fn save_assignment(app: &AppHandle) {
     let db = app.state::<Arc<Database>>();
     let assignment = app.state::<LiveState>().assignment();
     if assignment.is_empty() {
-        let _ = db.delete_setting(LIVE_LAYOUT_KEY);
+        if let Err(e) = db.delete_setting(LIVE_LAYOUT_KEY) {
+            log::warn!("could not clear the saved wallpaper layout: {}", e);
+        }
         let _ = db.delete_setting(LIVE_SETTING_KEY);
     } else {
-        if let Ok(json) = serde_json::to_string(&assignment) {
-            let _ = db.set_setting(LIVE_LAYOUT_KEY, &json);
+        match serde_json::to_string(&assignment) {
+            Ok(json) => {
+                if let Err(e) = db.set_setting(LIVE_LAYOUT_KEY, &json) {
+                    log::warn!("could not save the wallpaper layout: {}", e);
+                } else if db.get_setting(LIVE_LAYOUT_KEY).ok().flatten().as_deref() != Some(json.as_str()) {
+                    // The write reported success and the value is not there. Saying so is the
+                    // whole point: the alternative is a setting that silently does not stick.
+                    log::error!(
+                        "the wallpaper layout did not survive being written to {}",
+                        crate::utils::app_data_dir().join("lumen.db").display()
+                    );
+                } else {
+                    log::info!("saved the wallpaper layout: {}", json);
+                }
+            }
+            Err(e) => log::warn!("could not describe the wallpaper layout: {}", e),
         }
         // Leave the old single-wallpaper key pointing at something playable, so going back to an
         // older Lumen still finds a wallpaper rather than none.
@@ -491,29 +526,48 @@ fn apply_live(app: &AppHandle) -> Result<(), String> {
         return Err("No display to put a wallpaper on".into());
     }
 
-    let wanted: BTreeSet<&str> = planned.iter().map(|(spec, _)| spec.label.as_str()).collect();
-    let existing: BTreeSet<String> = live_windows(app)
+    // A surface is kept only if it is wanted *and* already showing the right file. Keeping one
+    // that is showing something else and emitting the new path at it is how a screen ends up
+    // playing yesterday's wallpaper: the event is sent once, and nothing checks that it landed.
+    let playing = app.state::<LiveState>().playing();
+    let keep: BTreeSet<&str> = planned
         .iter()
-        .map(|window| window.label().to_string())
+        .filter(|(spec, path)| playing.get(&spec.label) == Some(path))
+        .map(|(spec, _)| spec.label.as_str())
         .collect();
-    let reusable = wanted.len() == existing.len() && wanted.iter().all(|label| existing.contains(*label));
 
-    if !reusable {
-        destroy_surfaces_and_wait(app);
-        for (spec, path) in &planned {
-            if let Err(e) = build_surface(app, spec, path) {
-                // Keep the assignment: the watchdog retries, e.g. while the desktop restarts.
-                destroy_surfaces(app);
-                return Err(e);
-            }
+    for window in live_windows(app) {
+        if !keep.contains(window.label()) {
+            let _ = window.destroy();
+        }
+    }
+    for (spec, _) in planned.iter().filter(|(spec, _)| !keep.contains(spec.label.as_str())) {
+        wait_for_label(app, &spec.label);
+    }
+    sweep_orphan_surfaces(app);
+
+    for (spec, path) in &planned {
+        if app.get_webview_window(&spec.label).is_some() {
+            continue;
+        }
+        if let Err(e) = build_surface(app, spec, path) {
+            // Keep the assignment: the watchdog retries, e.g. while the desktop restarts.
+            destroy_surfaces(app);
+            return Err(e);
         }
     }
     let fit = fit_mode(app);
     for (spec, path) in &planned {
-        app.emit_to(spec.label.as_str(), "live-src", path.as_str())
-            .map_err(|e| e.to_string())?;
+        // The file was injected before the first paint; this is for a surface that was kept.
+        let _ = app.emit_to(spec.label.as_str(), "live-src", path.as_str());
         let _ = app.emit_to(spec.label.as_str(), "live-fit", &fit);
     }
+    app.state::<LiveState>().set_playing(
+        planned
+            .iter()
+            .map(|(spec, path)| (spec.label.clone(), path.clone()))
+            .collect(),
+    );
     broadcast_live(app);
     Ok(())
 }

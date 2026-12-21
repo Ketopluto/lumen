@@ -115,6 +115,11 @@ pub fn run() {
     if services::netcheck::requested(&std::env::args().collect::<Vec<_>>()) {
         std::process::exit(services::netcheck::run());
     }
+    // Read-only, and deliberately not routed through the running instance: the point is to see
+    // what is on disk and on the desktop without asking the app that is being doubted.
+    if services::state_report::requested(&std::env::args().collect::<Vec<_>>()) {
+        std::process::exit(services::state_report::run());
+    }
     let start_minimized = std::env::args().any(|a| a == "--minimized");
     let selftest = services::selftest::requested(&std::env::args().collect::<Vec<_>>());
 
